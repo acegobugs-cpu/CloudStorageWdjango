@@ -19,7 +19,7 @@ from app.deps import get_current_active_user
 from app.s3 import (
     upload_file_to_s3,
     delete_file_from_s3,
-    generate_presigned_url
+    generate_download_url
 )
 from app.config import settings
 
@@ -146,7 +146,7 @@ async def list_files(
     # Generate presigned URLs and format response
     result = []
     for file, is_shared in all_files.values():
-        download_url = generate_presigned_url(file.s3_key)
+        download_url = generate_download_url(file.s3_key, file.filename)
         result.append(FileListResponse(
             id=file.id,
             filename=file.filename,
@@ -209,7 +209,7 @@ async def get_download_url(
         )
     
     # Generate presigned URL
-    download_url = generate_presigned_url(file.s3_key)
+    download_url = generate_download_url(file.s3_key, file.filename)
     
     return {"download_url": download_url, "filename": file.filename}
 

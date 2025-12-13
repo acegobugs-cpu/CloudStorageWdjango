@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from app.database import engine, Base
 from app.routers import users, files
-from app.s3 import ensure_bucket_exists
+from app.s3 import ensure_bucket_exists, list_bucket_objects
 import logging
 import os
 
@@ -118,3 +118,9 @@ async def health_check():
     """
     return {"status": "healthy"}
 
+
+
+@app.get("/debug/s3-keys")
+def debug_s3_keys():
+    keys = list_bucket_objects()
+    return {"keys": keys}

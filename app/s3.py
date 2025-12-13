@@ -5,6 +5,7 @@ Handles S3 operations including bucket creation, file upload, and presigned URL 
 import boto3
 from botocore.exceptions import ClientError
 from app.config import settings
+from botocore.config import Config
 import logging
 
 logger = logging.getLogger(__name__)
@@ -15,7 +16,8 @@ s3_client = boto3.client(
     endpoint_url=settings.S3_ENDPOINT_URL,
     aws_access_key_id=settings.AWS_ACCESS_KEY_ID,
     aws_secret_access_key=settings.AWS_SECRET_ACCESS_KEY,
-    region_name=settings.AWS_REGION
+    region_name=settings.AWS_REGION,
+    config=Config(s3={"addressing_style": "path"})
 )
 
 
@@ -99,31 +101,60 @@ def delete_file_from_s3(s3_key: str) -> bool:
         return False
 
 
-def generate_presigned_url(s3_key: str, expiration: int = None) -> str:
-    """
-    Generate a presigned URL for secure file download.
-    
-    Args:
-        s3_key: The S3 object key (path)
-        expiration: URL expiration time in seconds (default from settings)
-        
-    Returns:
-        Presigned URL string
-    """
+def generate_view_url(s3_key: str, expiration: int = None) -> str:
     if expiration is None:
         expiration = settings.PRESIGNED_URL_EXPIRATION
-    
-    try:
-        url = s3_client.generate_presigned_url(
-            "get_object",
-            Params={
-                "Bucket": settings.S3_BUCKET_NAME,
-                "Key": s3_key
-            },
-            ExpiresIn=expiration
-        )
-        return url
-    except ClientError as e:
-        logger.error(f"Failed to generate presigned URL: {e}")
-        raise
 
+    url = s3_client.generate_presigned_url(
+        "get_object",
+        Params={
+            "Bucket": settings.S3_BUCKET_NAME,
+            "Key": s3_key,
+        },
+        ExpiresIn=expiration
+    )
+
+    if settings.S3_ENDPOINT_URL.startswith("http://localstack"):
+        url = url.replace("http://localstack:4566", "http://localhost:4566")
+
+    return url
+
+
+def generate_download_url(s3_key: str, filename: str, expiration: int = None) -> str:
+    if expiration is None:
+        expiration = settings.PRESIGNED_URL_EXPIRATION
+
+    url = s3_client.generate_presigned_url(
+        "get_object",
+        Params={
+            "Bucket": settings.S3_BUCKET_NAME,
+            "Key": s3_key,
+            "ResponseContentDisposition": f'attachment; filename="{filename}"',
+        },
+        ExpiresIn=expiration
+    )
+
+    if settings.S3_ENDPOINT_URL.startswith("http://localstack"):
+        url = url.replace("http://localstack:4566", "http://localhost:4566")
+
+    return url
+
+
+def list_bucket_objects():
+    """
+    List all objects in the S3 bucket (LocalStack) for debugging.
+    """
+    try:
+        response = s3_client.list_objects_v2(Bucket=settings.S3_BUCKET_NAME)
+        if "Contents" not in response:
+            print("Bucket is empty")
+            return []
+
+        keys = [obj["Key"] for obj in response["Contents"]]
+        print("Objects in bucket:")
+        for k in keys:
+            print(f" - {k}")
+        return keys
+    except Exception as e:
+        print(f"Error listing bucket objects: {e}")
+        return []
